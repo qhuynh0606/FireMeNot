@@ -22,7 +22,7 @@ def fake_hpwren(fake_figlib, tmp_path):
             tar.add(seq, arcname=seq.name)                       # folder/frames.jpg
             (seq / "preview.mp4").write_bytes(b"not a real video")
             tar.add(seq / "preview.mp4", arcname=f"{seq.name}/preview.mp4")
-        links.append(f'<a href="{archive.name}">{archive.name}</a>')
+        links.append(f'<br><a href={archive.name}>{archive.name}</a>')  # unquoted, like HPWREN
     (site / "index.html").write_text("<html><body>" + "<br>".join(links) +
                                      '<a href="../">Parent</a><a href="?C=M;O=A">sort</a></body></html>')
 
@@ -30,7 +30,7 @@ def fake_hpwren(fake_figlib, tmp_path):
     handler.log_message = lambda *a, **k: None
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_address[1]}/Tar/"
+    yield f"http://127.0.0.1:{server.server_address[1]}/Tar/index.html"
     server.shutdown()
 
 
@@ -83,3 +83,18 @@ def test_bad_archive_is_reported(fake_hpwren, tmp_path):
     manifest.write_text("does-not-exist.tgz\n")
     assert download_figlib.main(["--manifest", str(manifest), "--out", str(tmp_path / "d"),
                                  "--index-url", fake_hpwren]) == 1
+
+
+def test_parses_real_hpwren_index_format(tmp_path):
+    """Snippet copied from the real Tar/index.html (unquoted hrefs)."""
+    page = tmp_path / "index.html"
+    page.write_text(
+        "<html><p>Tar directory for 529 image sequences\n"
+        "<p>Available tar files  for fire ignition sequences:\n"
+        "<br><a href=20160604_FIRE_rm-n-mobo-c.tgz>20160604_FIRE_rm-n-mobo-c.tgz</a>\n"
+        "<br><a href=20160604_FIRE_smer-tcs3-mobo-c.tgz>20160604_FIRE_smer-tcs3-mobo-c.tgz</a>\n"
+        '<br><a href="20160619_FIRE_lp-e-iqeye.tgz">quoted</a>\n'
+    )
+    names = download_figlib.list_sequences(page.as_uri())
+    assert names == ["20160604_FIRE_rm-n-mobo-c|.tgz", "20160604_FIRE_smer-tcs3-mobo-c|.tgz",
+                     "20160619_FIRE_lp-e-iqeye|.tgz"]

@@ -4,7 +4,7 @@ All commands run from the repo root. FIgLib goes in `data/figlib/` (one folder p
 event). The `data/` folder is gitignored, so nothing you download there gets committed.
 
 ## 0. Download the data
-The full FIgLib archive is over 100 GB, so the team uses a fixed subset listed in
+FIgLib has 500+ fires (60–90 MB each), so the team uses a fixed subset of 50 (about 4 GB) listed in
 `data_manifest.txt` (committed). Everyone downloads the same fires, so splits match.
 ```bash
 python scripts/download_figlib.py            # downloads every sequence in data_manifest.txt

@@ -1,9 +1,9 @@
 """Download a fixed subset of FIgLib so everyone on the team has the SAME fires.
 
-The full FIgLib archive is over 100 GB (500+ fire sequences, ~80 frames each), so we use
-a subset. Splits are made by fire event, so everyone must have the same list of fires
-or their train/val/test splits won't match. That list lives in data_manifest.txt
-(committed to the repo).
+FIgLib has 500+ fire sequences (~80 frames each, 60-90 MB per sequence archive), so we
+use a subset: 50 sequences is about 4 GB. Splits are made by fire event, so everyone
+must have the same list of fires or their train/val/test splits won't match. That list
+lives in data_manifest.txt (committed to the repo).
 
 Step 1 (once, by QA): pick the fires and commit the list
     python scripts/download_figlib.py --make-manifest 50
@@ -30,7 +30,9 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urljoin
 
-TAR_INDEX = "https://cdn.hpwren.ucsd.edu/HPWREN-FIgLib-Data/Tar/"
+# The Tar/ folder itself returns 403 (no directory browsing); its index.html lists every archive.
+TAR_INDEX = "https://cdn.hpwren.ucsd.edu/HPWREN-FIgLib-Data/Tar/index.html"
+HEADERS = {"User-Agent": "FireMeNot-CS450-downloader (SDSU student project)"}
 MANIFEST = Path("data_manifest.txt")
 OUT = Path("data/figlib")
 SEED = 450
@@ -39,10 +41,11 @@ CHUNK = 1 << 20
 
 def list_sequences(index_url: str) -> list[str]:
     """Names of every sequence archive (.tgz / .tar.gz) linked from the Tar index page."""
-    with urllib.request.urlopen(index_url, timeout=60) as resp:
+    with urllib.request.urlopen(urllib.request.Request(index_url, headers=HEADERS), timeout=60) as resp:
         html = resp.read().decode("utf-8", errors="replace")
     names = set()
-    for href in re.findall(r'href="([^"?#]+)"', html):
+    # HPWREN writes links unquoted (<a href=name.tgz>); accept quoted ones too
+    for href in re.findall(r"""href\s*=\s*["']?([^"'\s>?#]+)""", html, flags=re.IGNORECASE):
         name = href.rstrip("/").split("/")[-1]
         for ext in (".tgz", ".tar.gz"):
             if name.endswith(ext):
@@ -84,7 +87,8 @@ def already_done(seq_dir: Path) -> bool:
 
 
 def download(url: str, dest: Path) -> None:
-    with urllib.request.urlopen(url, timeout=120) as resp, dest.open("wb") as f:
+    req = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=120) as resp, dest.open("wb") as f:
         total = int(resp.headers.get("Content-Length") or 0)
         got = 0
         while chunk := resp.read(CHUNK):
