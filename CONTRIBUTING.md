@@ -16,6 +16,10 @@ what it must do. Your work is done when your skipped tests turn into passing tes
 | Software Integration | `src/app/predict.py` | `test_predict_image_contract` |
 | QA & Evaluation | `src/evaluation/`, `tests/`, `docs/evaluation_plan.md` | everything else |
 
+## Scoring your work
+See [docs/qa_tools.md](docs/qa_tools.md): one command audits the data, scores any model, and makes the charts.
+Model PRs paste the `report.md` it produces.
+
 ## Setup
 ```bash
 git clone <repo-url>

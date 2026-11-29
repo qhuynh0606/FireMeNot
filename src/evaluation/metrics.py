@@ -184,3 +184,17 @@ def format_report(results: dict, model_name: str) -> str:
         f"| **Actual no smoke** | {results['tn']} (TN) | {results['fp']} (FP) |",
         f"| **Actual smoke** | {results['fn']} (FN) | {results['tp']} (TP) |",
     ])
+
+
+def evaluate_by_group(y_true, y_pred, groups) -> dict[str, dict]:
+    """Score predictions separately for each group (camera, time of day, ...).
+
+    Used for test cases TC-03 and TC-04. Groups with only one class get NaN for
+    the metrics that need the other class (e.g. recall in an all-clear group).
+    """
+    y_true = np.asarray(y_true).ravel()
+    y_pred = np.asarray(y_pred).ravel()
+    groups = np.asarray(groups).ravel()
+    if not (len(y_true) == len(y_pred) == len(groups)):
+        raise ValueError("y_true, y_pred and groups must be the same length")
+    return {str(g): evaluate(y_true[groups == g], y_pred[groups == g]) for g in sorted(set(groups.tolist()))}
