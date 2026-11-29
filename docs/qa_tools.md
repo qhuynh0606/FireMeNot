@@ -3,6 +3,16 @@
 All commands run from the repo root. FIgLib goes in `data/figlib/` (one folder per fire
 event). The `data/` folder is gitignored, so nothing you download there gets committed.
 
+## 0. Download the data
+The full FIgLib archive is over 100 GB, so the team uses a fixed subset listed in
+`data_manifest.txt` (committed). Everyone downloads the same fires, so splits match.
+```bash
+python scripts/download_figlib.py            # downloads every sequence in data_manifest.txt
+python scripts/download_figlib.py --limit 2  # quick test: just the first two
+```
+Safe to stop and re-run; finished sequences are skipped. Only JPEGs are kept.
+(QA created the manifest once with `--make-manifest 50`. Don't regenerate it.)
+
 ## 1. Audit the dataset
 ```bash
 python scripts/audit_dataset.py --data data/figlib --duplicates --check-images 500

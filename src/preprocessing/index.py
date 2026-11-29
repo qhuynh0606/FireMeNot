@@ -3,13 +3,13 @@
 Written by QA for the dataset audit and the evaluate script. The Dataset lead can
 build on it (e.g. pass `[r.event_id for r in records]` straight into make_splits).
 
-Expected layout (one folder per fire event, as FIgLib ships it):
+Expected layout (one folder per fire sequence, as FIgLib ships it):
     data/figlib/
-        20160604_FIRE_rm-n-mobo-c/
-            1465065308_-02400.jpg
+        20170708_Whittier_syp-n-mobo-m/      <- YYYYMMDD_firename_camera
+            1499546263_-02400.jpg            <- timestamp_offset-from-plume-appearance
             ...
-            1465065308_+02400.jpg
-        20170520_FIRE_lp-s-iqeye/
+            1499546263_+02400.jpg
+        20160604_FIRE_rm-n-mobo-c/
             ...
 
 Folders nested deeper are fine: the fire event is the folder that directly holds the frames.
@@ -55,9 +55,11 @@ def time_period(hour: int) -> str:
 
 
 def camera_from_event(event_id: str) -> str:
-    """'20160604_FIRE_rm-n-mobo-c' -> 'rm-n-mobo-c'. Unknown formats return the folder name."""
-    marker = "_FIRE_"
-    return event_id.split(marker, 1)[1] if marker in event_id else event_id
+    """'20170708_Whittier_syp-n-mobo-m' -> 'syp-n-mobo-m' (the part after the last underscore).
+
+    Folder names are YYYYMMDD_firename_camera. A name with no underscore is returned as-is.
+    """
+    return event_id.rsplit("_", 1)[-1]
 
 
 def build_index(root: str | Path) -> tuple[list[ImageRecord], list[str]]:
