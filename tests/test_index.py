@@ -41,5 +41,6 @@ def test_index_round_trip(fake_figlib, tmp_path):
 
 def test_camera_and_period():
     assert camera_from_event("20160604_FIRE_rm-n-mobo-c") == "rm-n-mobo-c"
-    assert camera_from_event("weird_folder") == "weird_folder"
+    assert camera_from_event("20170708_Whittier_syp-n-mobo-m") == "syp-n-mobo-m"
+    assert camera_from_event("nounderscore") == "nounderscore"
     assert [time_period(h) for h in (6, 12, 17, 23)] == ["morning", "midday", "evening", "night"]
