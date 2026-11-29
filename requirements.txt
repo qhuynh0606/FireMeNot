@@ -2,6 +2,7 @@ numpy>=1.24
 scikit-learn>=1.3
 pillow>=10.0
 matplotlib>=3.7
+tzdata  # time zones on Windows (time-of-day test case)
 
 # dev / QA
 pytest>=7.4
