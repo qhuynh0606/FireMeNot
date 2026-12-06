@@ -18,6 +18,7 @@ Folders nested deeper are fine: the fire event is the folder that directly holds
 from __future__ import annotations
 
 import csv
+import re
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +26,8 @@ from pathlib import Path
 from src.evaluation.data_checks import FIGLIB_NAME
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
+# HPWREN camera names end the folder name: <site>-<direction or id>-<mobo|mobo-c|mobo-m|iqeye>
+CAMERA_NAME = re.compile(r"([A-Za-z0-9]+-[A-Za-z0-9]+-(?:mobo(?:-[a-z])?|iqeye))$")
 
 
 @dataclass(frozen=True)
@@ -55,11 +58,15 @@ def time_period(hour: int) -> str:
 
 
 def camera_from_event(event_id: str) -> str:
-    """'20170708_Whittier_syp-n-mobo-m' -> 'syp-n-mobo-m' (the part after the last underscore).
+    """Camera name from a fire folder name.
 
-    Folder names are YYYYMMDD_firename_camera. A name with no underscore is returned as-is.
+    '20170708_Whittier_syp-n-mobo-m'          -> 'syp-n-mobo-m'
+    '20230817.120602-CoyoteFire-pi-s-mobo-c'  -> 'pi-s-mobo-c'   (newer folders use dashes)
+    '20190814_FIRE-pi-s-mobo-c'               -> 'pi-s-mobo-c'
+    Anything unrecognized falls back to the part after the last underscore.
     """
-    return event_id.rsplit("_", 1)[-1]
+    m = CAMERA_NAME.search(event_id)
+    return m.group(1) if m else event_id.rsplit("_", 1)[-1]
 
 
 def build_index(root: str | Path) -> tuple[list[ImageRecord], list[str]]:

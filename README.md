@@ -15,16 +15,35 @@ reliably, with special focus on **missed smoke (false negatives)**.
 images from wildfire cameras across Southern California, covering both smoke and no-smoke
 conditions.
 
-> The dataset is **not** stored in this repo. Download it into `data/` (see
-> `src/preprocessing/`). *Download script coming soon.*
+> The dataset is **not** stored in this repo. `python scripts/download_figlib.py` downloads
+> the team's fixed 50-fire subset (about 4 GB) into `data/figlib/`.
+>
+> Data courtesy of HPWREN, http://hpwren.ucsd.edu/ (UC San Diego).
 
 ## Models
+All models use the same ~360 numerical features per image (see `src/models/features.py`).
+Each is also trained in a `-ref10` version that compares the frame with the same camera's
+view 10 minutes earlier.
+
 | Model | Status |
 |---|---|
 | Majority-class baseline | ✅ |
-| Logistic regression | 🚧 |
-| Support vector machine | 🚧 |
+| Logistic regression | ✅ prototype |
+| K-nearest neighbors | ✅ prototype |
+| Support vector machine | ✅ prototype |
+| Random forest | ✅ prototype |
+| Gradient boosting | ✅ prototype |
+| Soft-vote ensemble (LR + SVM + RF + GB) | ✅ prototype |
 | CNN / transfer learning | 🚧 |
+
+## Quick start: run the prototype
+```bash
+pip install -r requirements.txt
+python scripts/download_figlib.py                       # ~4 GB, safe to stop and resume
+python scripts/run_experiments.py --data data/figlib    # trains + compares every model
+python scripts/predict.py --model models/<best>.joblib --sequence data/figlib/<fire> --plot timeline.png
+```
+Full walkthrough: [`docs/prototype.md`](docs/prototype.md).
 
 ## Results
 *Validation results will be filled in from `results/metrics.csv`.*
@@ -41,7 +60,8 @@ src/
   preprocessing/   load, resize, normalize, augment, split
   models/          SmokeClassifier interface + each model
   evaluation/      shared metrics + data-quality checks
-  app/             single-image prediction / alert
+  app/             single-image prediction + fire-sequence alert replay
+scripts/           download, audit, run_experiments, predict, evaluate, compare
 tests/             unit + contract tests (run with pytest)
 docs/              evaluation plan and project docs
 results/           shared metrics table
