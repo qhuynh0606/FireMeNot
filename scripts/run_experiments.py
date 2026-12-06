@@ -63,7 +63,8 @@ from src.preprocessing.pipeline import SEED, augment, load_image, make_splits  #
 EARLY_SMOKE_MAX_S = 300
 REF_SUFFIX = "-ref10"
 TILES_SUFFIX = "-tiles"
-FEATURE_SETS = ("basic", "ref10", "tiles")
+CNN_SUFFIX = "-cnn"
+FEATURE_SETS = ("basic", "ref10", "tiles", "cnn")
 PASS_MIN = 0.70
 LOAD_CHUNK = 128
 
@@ -139,6 +140,29 @@ def sequence_positions(records: list[ImageRecord]) -> dict[str, int]:
     return pos
 
 
+def cnn_features(root: Path, records: list[ImageRecord], cache: str | None, label: str = "",
+                 backbone: str = "resnet18") -> np.ndarray:
+    """Pretrained-CNN tile features (src/models/cnn_tiles.py), one fire at a time."""
+    from src.models import cnn_tiles
+
+    cnn_tiles.require_torch()
+    net, device = cnn_tiles.load_backbone(backbone)
+    print(f"  CNN: {backbone} on {device.type.upper()}")
+    by_fire: dict[str, list[int]] = {}
+    for i, r in enumerate(records):
+        by_fire.setdefault(r.event_id, []).append(i)
+    F = np.empty((len(records), len(cnn_tiles.feature_names(backbone))), dtype=np.float32)
+    t0 = time.time()
+    for n, idx in enumerate(by_fire.values(), 1):
+        fire_dir = root / Path(records[idx[0]].path).parent
+        F[idx] = cnn_tiles.cached_sequence_features(
+            fire_dir, [(Path(records[i].path).name, records[i].offset_s) for i in idx],
+            Path(cache) if cache else None, backbone, device)
+        print(f"\r  {label} CNN: {n}/{len(by_fire)} fires ({time.time() - t0:.0f}s)", end="", flush=True)
+    print()
+    return F
+
+
 def write_predictions(path: Path, records, probs) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="") as f:
@@ -199,8 +223,11 @@ def main(argv=None) -> int:
     ap.add_argument("--augment", action="store_true", help="train the saved models WITH augmentation")
     ap.add_argument("--skip-augment-experiment", action="store_true")
     ap.add_argument("--feature-sets", default="basic,ref10,tiles",
-                    help="which feature sets to run: basic (single image), ref10 (vs. 10 min earlier), "
-                         "tiles (high-resolution tile changes). Default: all three")
+                    help="comma list of: basic (single image), ref10 (vs. 10 min earlier), tiles "
+                         "(high-resolution tile changes), cnn (pretrained CNN on tiles; needs PyTorch). "
+                         "Default: basic,ref10,tiles")
+    ap.add_argument("--backbone", default="resnet18", help="CNN for --feature-sets cnn: resnet18, "
+                    "mobilenet_v3_small (fastest) or efficientnet_b0")
     ap.add_argument("--warmup-frames", type=int, default=10,
                     help="first N frames of each fire are history only (not trained on or scored)")
     ap.add_argument("--workers", type=int, default=0, help="processes for tile features (0 = all CPUs - 1)")
@@ -266,6 +293,10 @@ def main(argv=None) -> int:
         T_ev = tile_features(root, evalr, cache, split, args.workers)
         T_tr = None if args.final else tile_features(root, train, cache, "train", args.workers)
         variants.append((TILES_SUFFIX, T_tr, T_ev))
+    if "cnn" in sets:
+        C_ev = cnn_features(root, evalr, cache, split, args.backbone)
+        C_tr = None if args.final else cnn_features(root, train, cache, "train", args.backbone)
+        variants.append((CNN_SUFFIX, C_tr, C_ev))
 
     hard = (load_hard_negatives(Path(args.hard_negatives), cache)
             if args.hard_negatives and "basic" in sets else None)
@@ -309,6 +340,8 @@ def main(argv=None) -> int:
                     model.reference_gap_s_ = REFERENCE_GAP_S
                 if suffix == TILES_SUFFIX and not is_baseline:
                     model.tile_features_ = True
+                if suffix == CNN_SUFFIX and not is_baseline:
+                    model.cnn_backbone_ = args.backbone
                 timings[name] = time.time() - t0
                 print(f"{timings[name]:.1f}s")
 
@@ -355,17 +388,19 @@ def main(argv=None) -> int:
     cmp_dir = out / f"comparison_{split}"
     names = list(results)
     def is_single(n):
-        return not n.endswith((REF_SUFFIX, TILES_SUFFIX))
+        return not n.endswith((REF_SUFFIX, TILES_SUFFIX, CNN_SUFFIX))
 
     single = [n for n in names if is_single(n)]
     groups = [("", single, "Single-image models"),
               ("_ref10", [n for n in names if n.endswith(REF_SUFFIX)], "With 10-min reference frame"),
-              ("_tiles", [n for n in names if n.endswith(TILES_SUFFIX)], "High-resolution tile changes")]
+              ("_tiles", [n for n in names if n.endswith(TILES_SUFFIX)], "High-resolution tile changes"),
+              ("_cnn", [n for n in names if n.endswith(CNN_SUFFIX)], "Pretrained CNN on tiles")]
     for tag, members, label in groups:
         members = [n for n in members if n != "majority-baseline" or tag == ""]
         if not members or (tag == "" and members == ["majority-baseline"] and len(names) > 1):
             continue
-        short = {n.removesuffix(REF_SUFFIX).removesuffix(TILES_SUFFIX): n for n in members}
+        short = {n.removesuffix(REF_SUFFIX).removesuffix(TILES_SUFFIX).removesuffix(CNN_SUFFIX): n
+                 for n in members}
         plot_model_comparison({k: results[n]["0.5"] for k, n in short.items()},
                               cmp_dir / f"model_comparison{tag}.png", PASS_MIN,
                               title=f"{label} ({split}, threshold 0.5)")
@@ -433,7 +468,8 @@ def main(argv=None) -> int:
         L.append("")
 
     algos = [c.name for c in model_classes if c.name != "majority-baseline"]
-    present = [(tag, suf) for tag, suf in (("single", ""), ("ref10", REF_SUFFIX), ("tiles", TILES_SUFFIX))
+    present = [(tag, suf) for tag, suf in (("single", ""), ("ref10", REF_SUFFIX), ("tiles", TILES_SUFFIX),
+                                           ("cnn", CNN_SUFFIX))
                if any(a + suf in results for a in algos)]
     if len(present) > 1:
         L += ["## 3. Feature sets compared (ROC AUC: 0.5 = guessing, 1.0 = perfect)", "",
@@ -441,7 +477,10 @@ def main(argv=None) -> int:
               "- **ref10**: single + how they changed since the same camera's frame 10 minutes earlier",
               "- **tiles**: high-resolution (1024×768) tile-by-tile changes vs. 5 and 10 minutes earlier, "
               "measured against the same camera's previous 30 minutes; describes unusual change only, "
-              "not the scenery", "",
+              "not the scenery",
+              "- **cnn**: a pretrained ImageNet CNN describes each 224×224 tile of a 1344×896 frame; "
+              "features are the strongest tile, the tile that changed most since 10 minutes earlier, "
+              "and change statistics vs. the camera's previous 10 frames", "",
               "| Model | " + " | ".join(t for t, _ in present) + " |",
               "|---|" + "---|" * len(present)]
         for a in algos:

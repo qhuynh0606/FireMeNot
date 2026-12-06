@@ -32,8 +32,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from scripts.run_experiments import (  # noqa: E402
+    CNN_SUFFIX,
     REF_SUFFIX,
     TILES_SUFFIX,
+    cnn_features,
     load_features,
     sequence_positions,
     tile_features,
@@ -70,7 +72,7 @@ def main(argv=None) -> int:
     root, res_dir, mdir = Path(args.data), Path(args.results), Path(args.models_dir)
     names = []
     for cls in PROPOSAL_MODELS:
-        for name in (cls.name, cls.name + REF_SUFFIX, cls.name + TILES_SUFFIX):
+        for name in (cls.name, cls.name + REF_SUFFIX, cls.name + TILES_SUFFIX, cls.name + CNN_SUFFIX):
             if (mdir / f"{name}.joblib").exists():
                 names.append(name)
     if not names:
@@ -83,7 +85,8 @@ def main(argv=None) -> int:
     keep = np.array([pos[r.path] >= args.warmup_frames for r in train])
     print(f"Scoring {len(names)} saved models on {len(train):,} training images")
     F_tr = F_tr_ref = T_tr = None
-    if any(not n.endswith(TILES_SUFFIX) for n in names):
+    C_tr: dict[str, np.ndarray] = {}
+    if any(not n.endswith((TILES_SUFFIX, CNN_SUFFIX)) for n in names):
         F_tr, _ = load_features(root, train, args.cache or None, label="train")
         ref_idx = reference_indices([r.event_id for r in train], [r.offset_s for r in train])
         F_tr_ref = with_reference(F_tr, ref_idx)
@@ -91,13 +94,21 @@ def main(argv=None) -> int:
         T_tr = tile_features(root, train, args.cache or None, "train")[keep]
     if F_tr is not None:
         F_tr, F_tr_ref = F_tr[keep], F_tr_ref[keep]
+    for n in names:
+        if n.endswith(CNN_SUFFIX):
+            bb = getattr(load_model(mdir / f"{n}.joblib"), "cnn_backbone_", "resnet18")
+            if bb not in C_tr:
+                C_tr[bb] = cnn_features(root, train, args.cache or None, "train", bb)[keep]
     y_tr = np.array([r.label for r, k in zip(train, keep, strict=True) if k])
 
     rows = {}
     for name in names:
         model = load_model(mdir / f"{name}.joblib")
         t = getattr(model, "threshold_", 0.5)
-        F = T_tr if name.endswith(TILES_SUFFIX) else F_tr_ref if name.endswith(REF_SUFFIX) else F_tr
+        if name.endswith(CNN_SUFFIX):
+            F = C_tr[getattr(model, "cnn_backbone_", "resnet18")]
+        else:
+            F = T_tr if name.endswith(TILES_SUFFIX) else F_tr_ref if name.endswith(REF_SUFFIX) else F_tr
         row = {"threshold": t, "train": evaluate(y_tr, y_prob=model.predict_proba_features(F), threshold=t)}
         for split in ("val", "test"):
             p = res_dir / f"{name}_{split}" / "predictions.csv"
