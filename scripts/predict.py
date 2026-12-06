@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.app.predict import predict_image, predict_sequence  # noqa: E402
+from src.app.predict import needs_sequence, predict_image, predict_sequence  # noqa: E402
 from src.models.base import load_model  # noqa: E402
 
 
@@ -47,9 +47,9 @@ def main(argv=None) -> int:
     cache = args.cache or None
     print(f"Model: {model.name}   threshold: {threshold:.3f}\n")
 
-    if args.images and (getattr(model, "reference_gap_s_", None) or getattr(model, "tile_features_", False)):
+    if args.images and needs_sequence(model):
         print(f"{model.name} compares frames over time, so it can't score single images. "
-              "Use --sequence FOLDER, or a model without '-ref10' or '-tiles' in its name.")
+              "Use --sequence FOLDER, or a model without '-ref10', '-tiles' or '-cnn' in its name.")
         return 2
     for img in args.images:
         r = predict_image(img, model, threshold, cache_dir=cache)

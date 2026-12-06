@@ -1,13 +1,14 @@
-"""CNN / transfer-learning model.
+"""Single-image CNN / transfer-learning model.
 
-Owner: Machine-Learning / Model Lead
+Owner: Machine-Learning / Model Lead (prototype)
 
-Pretrained ResNet18 (or MobileNetV3-Small) with a new 1-output head:
-  1. `freeze_epochs` epochs training only the new head (backbone frozen),
-  2. the remaining epochs fine-tuning the whole network at a lower learning rate.
+A pretrained ImageNet ResNet18 (frozen) describes the whole 224x224 image with 512 numbers,
+and logistic regression is trained on that. It works on a single photo, unlike the
+stronger sequence models in src/models/cnn_tiles.py (`--feature-sets cnn`), which look at
+high-resolution tiles and how they changed.
 
-torch is imported inside the methods, so CI (no torch installed) skips these tests
-instead of failing. Install with: pip install -r requirements-cnn.txt
+Needs PyTorch (pip install -r requirements-cnn.txt). Without it, fit() raises
+NotImplementedError so the rest of the project (and CI) runs without PyTorch.
 """
 
 from __future__ import annotations
@@ -16,132 +17,45 @@ import numpy as np
 
 from .base import SmokeClassifier
 
-IMAGENET_MEAN = (0.485, 0.456, 0.406)
-IMAGENET_STD = (0.229, 0.224, 0.225)
-
-
-class TorchMissing(NotImplementedError):
-    """Raised when torch isn't installed, so the contract tests skip in CI."""
-
-
-def _import_torch():
-    try:
-        import torch
-        import torchvision
-    except ImportError as e:
-        raise TorchMissing("torch/torchvision not installed: pip install -r requirements-cnn.txt") from e
-    return torch, torchvision
-
 
 class CNNModel(SmokeClassifier):
     name = "cnn-transfer"
-    defaults = {
-        "backbone": "resnet18",     # or "mobilenet_v3_small" (smaller, faster)
-        "pretrained": True,
-        "epochs": 5,
-        "freeze_epochs": 1,
-        "batch_size": 32,
-        "lr_head": 1e-3,
-        "lr_finetune": 1e-4,
-        "augment": True,            # random flips + brightness changes while training
-        "seed": 450,
-        "device": None,             # auto: cuda > mps (Mac GPU) > cpu
-        "verbose": True,
-    }
 
-    def __init__(self, **kwargs):
-        self.params = {**self.defaults, **kwargs}
+    def __init__(self, backbone: str = "resnet18", C: float = 0.1):
+        self.backbone = backbone
+        self.C = C
 
-    def _device(self, torch):
-        if self.params["device"]:
-            return torch.device(self.params["device"])
-        if torch.cuda.is_available():
-            return torch.device("cuda")
-        if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
-            return torch.device("mps")
-        return torch.device("cpu")
+    def _embed(self, X: np.ndarray) -> np.ndarray:
+        try:
+            from .cnn_tiles import embed_tiles, require_torch
 
-    def _build_net(self, torch, torchvision):
-        models = torchvision.models
-        pre = self.params["pretrained"]
-        if self.params["backbone"] == "resnet18":
-            net = models.resnet18(weights=models.ResNet18_Weights.DEFAULT if pre else None)
-            net.fc = torch.nn.Linear(net.fc.in_features, 1)
-            head = net.fc
-        elif self.params["backbone"] == "mobilenet_v3_small":
-            weights = models.MobileNet_V3_Small_Weights.DEFAULT if pre else None
-            net = models.mobilenet_v3_small(weights=weights)
-            net.classifier[-1] = torch.nn.Linear(net.classifier[-1].in_features, 1)
-            head = net.classifier
-        else:
-            raise ValueError(f"unknown backbone {self.params['backbone']!r}")
-        return net, head
+            require_torch()
+        except ImportError as e:
+            raise NotImplementedError(f"cnn-transfer needs PyTorch: {e}") from e
+        X = np.asarray(X)
+        if X.shape[1:3] != (224, 224):
+            from PIL import Image
 
-    def _to_tensor(self, torch, X_batch):
-        """numpy (b, H, W, 3) in [0, 1] -> normalized tensor (b, 3, H, W) on the device."""
-        t = torch.from_numpy(np.ascontiguousarray(X_batch, dtype=np.float32)).permute(0, 3, 1, 2)
-        t = t.to(self.device_)
-        return (t - self.mean_) / self.std_
+            X = np.stack([np.asarray(Image.fromarray((x * 255).astype(np.uint8)).resize((224, 224)))
+                          for x in X]).astype(np.float32) / 255.0
+        return embed_tiles((np.clip(X, 0, 1) * 255).astype(np.uint8), self.backbone)
 
     def fit(self, X, y):
-        torch, torchvision = _import_torch()
-        p = self.params
-        torch.manual_seed(p["seed"])
-        rng = np.random.default_rng(p["seed"])
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.pipeline import make_pipeline
+        from sklearn.preprocessing import StandardScaler
 
-        self.device_ = self._device(torch)
-        self.mean_ = torch.tensor(IMAGENET_MEAN, device=self.device_).view(1, 3, 1, 1)
-        self.std_ = torch.tensor(IMAGENET_STD, device=self.device_).view(1, 3, 1, 1)
-        self.net_, head = self._build_net(torch, torchvision)
-        self.net_.to(self.device_)
-
-        X = np.asarray(X, dtype=np.float32)
-        y = np.asarray(y, dtype=np.float32)
-        n_pos, n_neg = float(y.sum()), float(len(y) - y.sum())
-        pos_weight = torch.tensor([n_neg / max(n_pos, 1.0)], device=self.device_)
-        loss_fn = torch.nn.BCEWithLogitsLoss(pos_weight=pos_weight)
-
-        self.history_ = []
-        for epoch in range(p["epochs"]):
-            frozen = epoch < p["freeze_epochs"]
-            if epoch == 0 or epoch == p["freeze_epochs"]:
-                for prm in self.net_.parameters():
-                    prm.requires_grad = not frozen
-                for prm in head.parameters():
-                    prm.requires_grad = True
-                trainable = [q for q in self.net_.parameters() if q.requires_grad]
-                opt = torch.optim.AdamW(trainable, lr=p["lr_head"] if frozen else p["lr_finetune"])
-
-            self.net_.train()
-            order = rng.permutation(len(X))
-            total = 0.0
-            for i in range(0, len(X), p["batch_size"]):
-                idx = order[i:i + p["batch_size"]]
-                xb = X[idx]
-                if p["augment"]:
-                    flip = rng.random(len(xb)) < 0.5
-                    xb = xb.copy()
-                    xb[flip] = xb[flip, :, ::-1]
-                    xb = np.clip(xb * rng.uniform(0.85, 1.15, (len(xb), 1, 1, 1)), 0, 1)
-                xt = self._to_tensor(torch, xb)
-                yt = torch.from_numpy(y[idx]).to(self.device_)
-                opt.zero_grad()
-                loss = loss_fn(self.net_(xt).squeeze(1), yt)
-                loss.backward()
-                opt.step()
-                total += loss.item() * len(idx)
-            self.history_.append(total / len(X))
-            if p["verbose"]:
-                stage = "head only" if frozen else "fine-tune"
-                print(f"  epoch {epoch + 1}/{p['epochs']} ({stage}) loss {self.history_[-1]:.4f}")
+        E = self._embed(X)
+        y = np.asarray(y).astype(int)
+        self.single_class_ = int(y[0]) if len(np.unique(y)) < 2 else None
+        if self.single_class_ is None:
+            self.clf_ = make_pipeline(StandardScaler(), LogisticRegression(
+                C=self.C, class_weight="balanced", max_iter=3000)).fit(E, y)
         return self
 
     def predict_proba(self, X):
-        torch, _ = _import_torch()
-        self.net_.eval()
-        out = []
-        with torch.no_grad():
-            for i in range(0, len(X), 64):
-                logits = self.net_(self._to_tensor(torch, X[i:i + 64])).squeeze(1)
-                out.append(torch.sigmoid(logits).float().cpu().numpy())
-        return np.concatenate(out).astype(float)
+        E = self._embed(X)
+        if getattr(self, "single_class_", None) is not None:
+            return np.full(len(E), float(self.single_class_))
+        p = self.clf_.predict_proba(E)
+        return p[:, list(self.clf_.classes_).index(1)].astype(float)

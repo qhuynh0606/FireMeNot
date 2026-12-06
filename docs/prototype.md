@@ -72,7 +72,19 @@ writes `results/final_test_report.md`. These are the numbers for the final repor
   earlier, measured against the same camera's previous 10 frames. Describes unusual change only,
   never the scenery. Best so far on the real validation fires (~0.69 ROC AUC, random forest).
 
-The `-ref10` and `-tiles` models need a sequence of frames, so use them with `--sequence`.
+- **Pretrained CNN on tiles** (`...-cnn`, transfer learning): a frozen ImageNet ResNet18 describes
+  each 224×224 tile of a 1344×896 frame; features are the strongest tile, the tile that changed most
+  since 10 minutes earlier, and change statistics vs. the camera's previous 10 frames. Not run by
+  default because it needs PyTorch:
+  ```bash
+  pip install -r requirements-cnn.txt     # CPU version; ~10 min for 50 fires on a fast laptop
+  # NVIDIA GPU (much faster): pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+  python scripts/run_experiments.py --data data/figlib --feature-sets basic,ref10,tiles,cnn
+  ```
+  The first run downloads the pretrained weights (~45 MB) and caches every fire's CNN features in
+  `data/cache/cnn`, so reruns are fast. `--backbone mobilenet_v3_small` is about 3x faster.
+
+The `-ref10`, `-tiles` and `-cnn` models need a sequence of frames, so use them with `--sequence`.
 The first 10 frames of each fire are history only (`--warmup-frames 10`); see "Known limits".
 
 ## Older notes: two kinds of models

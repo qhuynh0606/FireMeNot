@@ -233,3 +233,46 @@ def test_history_normalize_uses_only_the_past():
     assert Z2[30, 0] > 5                                       # the jump stands out
     shuffled = rng.permutation(40)
     np.testing.assert_allclose(history_normalize(raw[shuffled], offsets[shuffled]), Z[shuffled])
+
+
+# ---------- pretrained CNN (skipped when PyTorch isn't installed, e.g. in CI) ----------
+
+@pytest.fixture
+def untrained_cnn(monkeypatch):
+    pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    monkeypatch.setenv("FIREMENOT_RANDOM_WEIGHTS", "1")   # no weight download in tests
+
+
+def test_cnn_tile_features(fake_figlib, tmp_path, untrained_cnn):
+    from src.models import cnn_tiles
+
+    fire = sorted(p for p in fake_figlib.iterdir())[0]
+    files = sorted((p.name, int(p.stem.split("_")[1])) for p in fire.glob("*.jpg"))
+    F = cnn_tiles.cached_sequence_features(fire, files, tmp_path / "c")
+    assert F.shape == (8, len(cnn_tiles.feature_names())) and np.isfinite(F).all()
+    assert list((tmp_path / "c" / "cnn").glob("*.npy"))
+    shuffled = files[::-1]
+    G = cnn_tiles.cached_sequence_features(fire, shuffled, tmp_path / "c")
+    np.testing.assert_allclose(G, F[::-1], rtol=1e-5, atol=1e-5)
+
+
+def test_cnn_models_end_to_end(fake_figlib, tmp_path, untrained_cnn):
+    out, mdir = tmp_path / "r", tmp_path / "m"
+    assert run_experiments.main(["--data", str(fake_figlib), "--index", "", "--cache", str(tmp_path / "c"),
+                                 "--out", str(out), "--models-dir", str(mdir), "--feature-sets", "cnn",
+                                 "--only", "majority-baseline", "logistic-regression",
+                                 "--warmup-frames", "2", "--backbone", "mobilenet_v3_small"]) == 0
+    model = load_model(mdir / "logistic-regression-cnn.joblib")
+    assert model.cnn_backbone_ == "mobilenet_v3_small"
+    fire = sorted(p for p in fake_figlib.iterdir())[0]
+    assert len(predict_sequence(fire, model).frames) == 8
+    assert "cnn" in (out / "experiments_report.md").read_text(encoding="utf-8")
+
+
+def test_single_image_cnn_model(untrained_cnn):
+    from src.models.cnn import CNNModel
+
+    X = np.random.default_rng(0).random((6, 64, 64, 3)).astype(np.float32)
+    m = CNNModel().fit(X, np.array([0, 1] * 3))
+    assert m.predict_proba(X).shape == (6,)
