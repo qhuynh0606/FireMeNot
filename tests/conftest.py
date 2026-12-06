@@ -2,6 +2,12 @@ import numpy as np
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _no_weight_downloads(monkeypatch):
+    """Tests never download pretrained CNN weights (CI has no PyTorch; offline machines can't)."""
+    monkeypatch.setenv("FIREMENOT_RANDOM_WEIGHTS", "1")
+
+
 @pytest.fixture
 def fake_figlib(tmp_path):
     """A tiny dataset laid out like FIgLib: 10 fire events, 8 frames each.

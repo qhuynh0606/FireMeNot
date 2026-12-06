@@ -25,10 +25,16 @@ from src.models.base import SmokeClassifier
 from src.preprocessing.pipeline import load_image
 
 
+def needs_sequence(model) -> bool:
+    """True for models that compare frames over time (they can't score a lone photo)."""
+    return bool(getattr(model, "reference_gap_s_", None) or getattr(model, "tile_features_", False)
+                or getattr(model, "cnn_backbone_", None))
+
+
 def predict_image(path: str | Path, model: SmokeClassifier, threshold: float = 0.5,
                   cache_dir: str | Path | None = None) -> dict:
     """Load + preprocess one image, run the model, and return the prediction."""
-    if getattr(model, "reference_gap_s_", None) or getattr(model, "tile_features_", False):
+    if needs_sequence(model):
         raise ValueError(f"{model.name} compares each frame with an earlier one from the same camera, "
                          "so it needs a whole sequence: use predict_sequence / --sequence.")
     image = load_image(path, cache_dir=cache_dir)
@@ -87,7 +93,14 @@ def predict_sequence(folder: str | Path, model: SmokeClassifier, threshold: floa
     frames.sort()
 
     gap = getattr(model, "reference_gap_s_", None)
-    if getattr(model, "tile_features_", False):
+    backbone = getattr(model, "cnn_backbone_", None)
+    if backbone:
+        from src.models import cnn_tiles
+
+        emb = cnn_tiles.sequence_embeddings([(p, o) for o, p in frames], backbone)
+        feats = cnn_tiles.sequence_features_from_embeddings(emb, [o for o, _ in frames])
+        probs = np.asarray(model.predict_proba_features(feats))
+    elif getattr(model, "tile_features_", False):
         from src.models.tiles import history_normalize, sequence_features
 
         raw = sequence_features([(p, o) for o, p in frames])
@@ -106,7 +119,7 @@ def predict_sequence(folder: str | Path, model: SmokeClassifier, threshold: floa
     # Time-based models need history: like a camera that just switched on, the first
     # frames are used to learn what's normal and are never flagged.
     warmup = 0
-    if gap or getattr(model, "tile_features_", False):
+    if needs_sequence(model):
         from src.models.tiles import HISTORY_FRAMES
 
         warmup = HISTORY_FRAMES

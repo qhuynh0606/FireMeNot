@@ -22,8 +22,8 @@ conditions.
 
 ## Models
 All models use the same ~360 numerical features per image (see `src/models/features.py`).
-Each is also trained in a `-ref10` version that compares the frame with the same camera's
-view 10 minutes earlier.
+Each is also trained on three time-based feature sets: `-ref10` (compared with the same camera
+10 minutes earlier), `-tiles` (high-resolution tile changes) and `-cnn` (pretrained CNN on tiles).
 
 | Model | Status |
 |---|---|
@@ -34,7 +34,8 @@ view 10 minutes earlier.
 | Random forest | ✅ prototype |
 | Gradient boosting | ✅ prototype |
 | Soft-vote ensemble (LR + SVM + RF + GB) | ✅ prototype |
-| CNN / transfer learning | 🚧 |
+| Pretrained CNN on high-res tiles (`-cnn`, transfer learning) | ✅ prototype (needs PyTorch) |
+| Single-image CNN (`cnn-transfer`) | ✅ prototype (needs PyTorch) |
 
 ## Quick start: run the prototype
 ```bash
