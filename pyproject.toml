@@ -10,6 +10,7 @@ testpaths = ["tests"]
 addopts = "-rs"  # show WHY each test was skipped (i.e. which TODOs are left)
 
 [tool.ruff]
+extend-exclude = ["notebooks"]
 line-length = 110
 target-version = "py310"
 

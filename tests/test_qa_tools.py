@@ -59,10 +59,13 @@ def test_audit_flags_duplicates(fake_figlib, tmp_path):
     assert code == 2
 
 
-def test_evaluate_requires_stand_ins_until_pipeline_exists(fake_figlib, tmp_path):
-    with pytest.raises(SystemExit):
-        evaluate_model.main(["--data", str(fake_figlib), "--model", "majority-baseline",
-                             "--out", str(tmp_path), "--index", ""])
+def test_evaluate_model_with_real_pipeline(fake_figlib, tmp_path):
+    """The Dataset lead's pipeline is implemented now, so no stand-ins are needed."""
+    evaluate_model.main(["--data", str(fake_figlib), "--model", "logistic-regression",
+                         "--out", str(tmp_path), "--index", ""])
+    log = list(csv.DictReader((tmp_path / "metrics.csv").open()))
+    assert log[0]["model"] == "logistic-regression"
+    assert "STAND-INS" not in log[0]["notes"]
 
 
 def test_evaluate_model_with_stand_ins(fake_figlib, tmp_path):
@@ -105,7 +108,9 @@ def test_predictions_from_wrong_split_rejected(fake_figlib, tmp_path):
     from src.preprocessing.index import build_index
 
     records, _ = build_index(fake_figlib)
-    train_events = set(evaluate_model.stand_in_splits([r.event_id for r in records])["train"])
+    from src.preprocessing.pipeline import make_splits
+
+    train_events = set(make_splits([r.event_id for r in records])["train"])
     preds = tmp_path / "bad.csv"
     with preds.open("w", newline="") as f:
         w = csv.writer(f)

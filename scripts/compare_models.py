@@ -25,7 +25,8 @@ from src.evaluation.metrics import evaluate  # noqa: E402
 from src.evaluation.plots import plot_model_comparison, plot_roc_curves  # noqa: E402
 
 PASS_MIN = 0.70
-ORDER = ["majority-baseline", "logistic-regression", "svm", "cnn-transfer"]
+ORDER = ["majority-baseline", "logistic-regression", "knn", "svm", "random-forest", "gradient-boosting",
+         "ensemble-vote", "cnn-transfer"]
 
 
 def load_predictions(path: Path):

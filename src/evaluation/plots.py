@@ -111,3 +111,34 @@ def plot_group_recall(by_group: dict[str, dict], path, title: str, overall: floa
     ax.set_title(title)
     ax.invert_yaxis()
     return _save(fig, path)
+
+
+def plot_sequence_timeline(result, path, title: str | None = None) -> Path:
+    """P(smoke) for every frame of one fire, with the ignition moment and the alert marked.
+
+    `result` is a src.app.predict.SequenceResult.
+    """
+    frames = [f for f in result.frames if not f.get("warmup")]
+    if not frames:
+        fig, ax = plt.subplots(figsize=(8, 1.5))
+        ax.axis("off")
+        ax.text(0.5, 0.5, f"{result.fire}: sequence is shorter than the model's warm-up", ha="center")
+        return _save(fig, path)
+    minutes = np.array([f["offset_s"] for f in frames]) / 60
+    probs = np.array([f["confidence"] for f in frames])
+
+    fig, ax = plt.subplots(figsize=(8, 3.6))
+    ax.axvspan(minutes.min(), 0, color=CLEAR_COLOR, alpha=0.07, label="Before smoke appears")
+    ax.axvspan(0, minutes.max(), color=SMOKE_COLOR, alpha=0.07, label="Smoke visible")
+    ax.plot(minutes, probs, color="black", linewidth=1.6, marker="o", markersize=3)
+    ax.axhline(result.threshold, color="grey", linestyle="--", linewidth=1,
+               label=f"Threshold {result.threshold:.2f}")
+    if result.alert_offset_s is not None:
+        ax.axvline(result.alert_offset_s / 60, color=SMOKE_COLOR, linewidth=2,
+                   label=f"Alert at {result.alert_offset_s / 60:+.0f} min")
+    ax.set_xlabel("Minutes relative to smoke first appearing")
+    ax.set_ylabel("P(smoke)")
+    ax.set_ylim(-0.02, 1.02)
+    ax.set_title(title or result.fire)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=4, fontsize=8, frameon=False)
+    return _save(fig, path)

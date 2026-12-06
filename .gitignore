@@ -15,6 +15,13 @@ data/*
 results/*
 !results/.gitkeep
 !results/metrics.csv
+# downloaded update zips and charts saved in the repo root
+*.zip
+/*.png
+
+# outputs from the synthetic demo data (scripts/make_demo_data.py)
+/results_demo/
+/models_demo/
 
 # --- Python ---
 __pycache__/
