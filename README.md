@@ -50,7 +50,8 @@ Full walkthrough: [`docs/prototype.md`](docs/prototype.md).
 ## Results
 Final results from the Colab run of December 6, 2026. Models were chosen on the 8 validation
 fires, and the 8 test fires were scored **once**, at thresholds picked on validation.
-Full reports, figures and confusion counts: [`results/final/`](results/final/README.md).
+Full reports and confusion counts: [`results/final/`](results/final/README.md). Charts and EDA plots:
+[`docs/figures/`](docs/figures/).
 
 **Test set (546 frames, 8 fires):**
 
@@ -85,7 +86,7 @@ src/
 scripts/           download, audit, run_experiments, predict, evaluate, compare
 tests/             unit + contract tests (run with pytest)
 docs/              evaluation plan and project docs
-results/           metrics log; final/ = official results, figures and EDA
+results/           metrics log; final/ = official results and reports
 ```
 
 ## Getting started
