@@ -1,0 +1,9 @@
+split,model,threshold,n,accuracy,recall,specificity,precision,f1,roc_auc,tp,tn,fp,fn,source
+val,majority-baseline,0.500,563,0.5666,1.0000,0.0000,0.5666,0.7234,0.500,319,0,244,0,validation_report.md
+val,random-forest-tiles,0.500,563,0.6341,0.8088,0.4057,0.6402,0.7147,0.690,258,99,145,61,validation_report.md
+val,random-forest-tiles,0.456,563,0.6306,0.9028,0.2746,0.6194,0.7347,0.690,288,67,177,31,validation_report.md
+val,cnn-diff,0.500,563,0.6661,0.6207,0.7254,0.7472,0.6781,0.720,198,177,67,121,cnn-diff_validation_report.md
+val,cnn-diff,0.066,563,0.6092,0.9028,0.2254,0.6038,0.7236,0.720,288,55,189,31,cnn-diff_validation_report.md
+test,majority-baseline,0.500,546,0.5788,1.0000,0.0000,0.5788,0.7332,0.500,316,0,230,0,test_report.md
+test,random-forest-tiles,0.456,546,0.6117,0.8797,0.2435,0.6150,0.7240,0.619,278,56,174,38,test_report.md
+test,cnn-diff,0.066,546,0.6538,0.8006,0.4522,0.6675,0.7281,0.733,253,104,126,63,cnn-diff_test_report.md
