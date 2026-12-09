@@ -36,8 +36,11 @@ No model met the team's target of at least 70% accuracy, recall and specificity 
 | `train_vs_validation.md`, `train_vs_test.md` | Training accuracy vs. held-out accuracy (overfitting check) |
 | `error_analysis_test.md` | Where the random forest on tiles went wrong on test |
 | `dataset_audit.md` | Dataset audit from the same run |
-| `figures/` | Charts used in the report (`val_*`, `test_*`, `train_vs_*`, demo timeline) |
-| `eda/` | Exploratory plots and summary of the 50-fire dataset |
+| `eda_summary.md` | Exploratory data analysis summary (counts, time of day, image statistics) |
+| [`docs/figures/final/`](../../docs/figures/final/) | Charts used in the report (`val_*`, `test_*`, `train_vs_*`, demo timeline) |
+| [`docs/figures/eda/`](../../docs/figures/eda/) | Exploratory plots of the 50-fire dataset |
+
+Images live under `docs/figures/` because the repository's check only allows image files in `docs/`.
 
 ## Notes for readers
 
